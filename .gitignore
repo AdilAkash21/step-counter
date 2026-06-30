@@ -1,0 +1,22 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Node (only used for `npx serve` locally, never deployed)
+node_modules/
+package-lock.json
+
+# Build outputs
+dist/
+build/
+
+# Local secrets (none right now, but keep safe)
+*.pem
+*.key
+.env
+.env.local

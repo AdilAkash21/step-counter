@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Step Counter">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1e2b6e"/>
+      <stop offset="100%" stop-color="#2a3f8e"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#g)"/>
+  <g fill="#ffffff" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-weight="800" text-anchor="middle">
+    <text x="256" y="226" font-size="220" letter-spacing="-6">SC</text>
+    <text x="256" y="380" font-size="78" font-weight="600" opacity="0.85" letter-spacing="6">STEP COUNTER</text>
+  </g>
+</svg>

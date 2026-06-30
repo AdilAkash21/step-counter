@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=yes">
+  <meta name="theme-color" content="#1f3a6b" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0a1226" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="A fast offline counter with adjustable step size, history, and dark mode.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Step Counter">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script>
+    (function(){try{var r=JSON.parse(localStorage.getItem('stepCounter.v1')),t=(r&&r.settings&&r.settings.theme)||'system',res='light';if(t==='dark')res='dark';else if(t==='system'&&matchMedia('(prefers-color-scheme:dark)').matches)res='dark';document.documentElement.setAttribute('data-theme',res);}catch(e){}})();
+  </script>
+  <title>Step Counter - Mobile Widget</title>
+</head>
+<body>
+
+<div class="app">
+  <main class="card">
+    <h1>STEP COUNTER</h1>
+    <p class="subtitle">adjustable increment - tap to count</p>
+
+    <div class="display-wrap">
+      <div class="counter-meta">
+        <span class="badge" id="totalChangesBadge">0 changes</span>
+        <span class="badge" id="lastChangeBadge">no changes yet</span>
+      </div>
+      <div class="counter-number" id="counterValueDisplay">0</div>
+    </div>
+
+    <div class="step-area">
+      <span class="step-label"><i aria-hidden="true">#</i> STEP SIZE</span>
+      <div class="step-buttons-group">
+        <button class="step-btn" id="stepMinusBtn" aria-label="decrease step">-</button>
+        <span class="step-value" id="stepValueDisplay">1</span>
+        <button class="step-btn" id="stepPlusBtn" aria-label="increase step">+</button>
+      </div>
+    </div>
+
+    <div class="presets" id="presetsRow">
+      <button class="preset-btn" data-step="1" aria-pressed="false">1</button>
+      <button class="preset-btn" data-step="5" aria-pressed="false">5</button>
+      <button class="preset-btn" data-step="10" aria-pressed="false">10</button>
+      <button class="preset-btn" data-step="25" aria-pressed="false">25</button>
+      <button class="preset-btn" data-step="50" aria-pressed="false">50</button>
+    </div>
+
+    <div class="action-grid">
+      <button class="action-btn" id="decrementBtn" aria-label="decrease by step">- <span id="decrementStepLabel">1</span></button>
+      <button class="action-btn primary" id="incrementBtn" aria-label="increase by step">+ <span id="incrementStepLabel">1</span></button>
+    </div>
+    <div class="action-grid action-grid-tight">
+      <button class="action-btn" id="undoBtn" aria-label="undo last action">UNDO</button>
+      <button class="action-btn reset-btn" id="resetBtn">RESET</button>
+    </div>
+
+    <div class="info-tip">
+      Hold <kbd>+</kbd> / <kbd>-</kbd> to repeat - Keys: <kbd>Up</kbd> <kbd>Down</kbd> <kbd>U</kbd> <kbd>R</kbd>
+    </div>
+  </main>
+</div>
+
+<script src="js/app.js"></script>
+<script>
+  (function initHome() {
+    const SC = window.SC;
+    SC.mountShell({ pageTitle: 'Home', activeTab: 'home', basePath: '' });
+    SC.updateCounterUI();
+    SC.updateStepUI();
+
+    let isHolding = false;
+    const inc = document.getElementById('incrementBtn');
+    const dec = document.getElementById('decrementBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const undoBtn = document.getElementById('undoBtn');
+    const stepPlus = document.getElementById('stepPlusBtn');
+    const stepMinus = document.getElementById('stepMinusBtn');
+    const presets = document.getElementById('presetsRow');
+
+    inc.addEventListener('click', () => { if (!isHolding) SC.increment(); });
+    dec.addEventListener('click', () => { if (!isHolding) SC.decrement(); });
+    resetBtn.addEventListener('click', () => SC.reset());
+    undoBtn.addEventListener('click', () => SC.undo());
+    stepPlus.addEventListener('click', () => SC.changeStep(1));
+    stepMinus.addEventListener('click', () => SC.changeStep(-1));
+
+    SC.attachHold(inc, () => { isHolding = true; SC.increment(); });
+    SC.attachHold(dec, () => { isHolding = true; SC.decrement(); });
+    ['pointerup','pointercancel','pointerleave'].forEach(ev =>
+      window.addEventListener(ev, () => { isHolding = false; }, true));
+
+    presets.addEventListener('click', (e) => {
+      const btn = e.target.closest('.preset-btn');
+      if (!btn) return;
+      if (SC.setStep(Number(btn.dataset.step))) SC.vibrate(8);
+    });
+  })();
+</script>
+</body>
+</html>

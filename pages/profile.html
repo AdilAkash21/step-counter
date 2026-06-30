@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=yes">
+  <meta name="theme-color" content="#1f3a6b" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0a1226" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="A fast offline counter with adjustable step size, history, and dark mode.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Step Counter">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="../assets/icons/favicon.svg">
+  <link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    (function(){try{var r=JSON.parse(localStorage.getItem('stepCounter.v1')),t=(r&&r.settings&&r.settings.theme)||'system',res='light';if(t==='dark')res='dark';else if(t==='system'&&matchMedia('(prefers-color-scheme:dark)').matches)res='dark';document.documentElement.setAttribute('data-theme',res);}catch(e){}})();
+  </script>
+  <title>Profile - Step Counter</title>
+</head>
+<body>
+
+<div class="app">
+  <section class="section">
+    <h2>Lifetime stats</h2>
+    <div class="stat-grid">
+      <div class="stat">
+        <div class="k">Current count</div>
+        <div class="v" id="statCurrent">0</div>
+      </div>
+      <div class="stat">
+        <div class="k">Today (net)</div>
+        <div class="v" id="statToday">0</div>
+      </div>
+      <div class="stat">
+        <div class="k">Total changes</div>
+        <div class="v" id="statTotal">0</div>
+      </div>
+      <div class="stat">
+        <div class="k">Step size</div>
+        <div class="v" id="statStep">1</div>
+      </div>
+      <div class="stat">
+        <div class="k">Increments</div>
+        <div class="v" id="statInc">0</div>
+      </div>
+      <div class="stat">
+        <div class="k">Decrements</div>
+        <div class="v" id="statDec">0</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Streaks</h2>
+    <div class="row">
+      <span class="label">Active days</span>
+      <span class="value" id="statActiveDays">0</span>
+    </div>
+    <div class="row">
+      <span class="label">Best day (net)</span>
+      <span class="value" id="statBestDay">-</span>
+    </div>
+    <div class="row">
+      <span class="label">Last activity</span>
+      <span class="value" id="statLastDate">-</span>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Recent activity</h2>
+    <ul class="history-list" id="historyList">
+      <li class="empty">No activity yet</li>
+    </ul>
+  </section>
+
+  <div class="action-grid action-grid-tight">
+    <button class="action-btn reset-btn" id="resetBtn">RESET COUNTER</button>
+  </div>
+</div>
+
+<script src="../js/app.js"></script>
+<script>
+  (function initProfile() {
+    const SC = window.SC;
+    SC.mountShell({ pageTitle: 'Profile', activeTab: 'profile', basePath: '../' });
+    const s = SC.state;
+
+    function render() {
+      document.getElementById('statCurrent').textContent = s.counter;
+      document.getElementById('statStep').textContent = s.step;
+      const total = s.totalIncrements + s.totalDecrements;
+      document.getElementById('statTotal').textContent = total;
+      document.getElementById('statInc').textContent = s.totalIncrements;
+      document.getElementById('statDec').textContent = s.totalDecrements;
+
+      const todayKey = SC.todayKey();
+      const today = s.dailyCounts[todayKey] || 0;
+      const todayEl = document.getElementById('statToday');
+      todayEl.textContent = (today > 0 ? '+' : '') + today;
+
+      const days = Object.keys(s.dailyCounts);
+      document.getElementById('statActiveDays').textContent = days.length;
+
+      let best = { key: null, val: -Infinity };
+      for (const k of days) {
+        if (s.dailyCounts[k] > best.val) best = { key: k, val: s.dailyCounts[k] };
+      }
+      document.getElementById('statBestDay').textContent =
+        best.key ? `${best.key} (${best.val > 0 ? '+' : ''}${best.val})` : '-';
+
+      document.getElementById('statLastDate').textContent = s.lastDate || '-';
+
+      const list = document.getElementById('historyList');
+      const items = s.log.slice().reverse().slice(0, 50);
+      if (items.length === 0) {
+        list.innerHTML = '<li class="empty">No activity yet</li>';
+      } else {
+        list.innerHTML = items.map((it) => {
+          const d = it.delta;
+          const cls = d > 0 ? 'delta-pos' : (d < 0 ? 'delta-neg' : '');
+          const sign = d > 0 ? '+' : '';
+          return `<li>
+            <span>${SC.formatTime(it.t)}</span>
+            <span class="${cls}">${sign}${d} -&gt; ${it.valueAfter}</span>
+          </li>`;
+        }).join('');
+      }
+    }
+
+    render();
+    document.getElementById('resetBtn').addEventListener('click', async () => {
+      if (await SC.reset()) render();
+    });
+
+    window.addEventListener('focus', render);
+    document.addEventListener('sc:state-changed', render);
+  })();
+</script>
+</body>
+</html>

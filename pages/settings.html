@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=yes">
+  <meta name="theme-color" content="#1f3a6b" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0a1226" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="A fast offline counter with adjustable step size, history, and dark mode.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Step Counter">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="../assets/icons/favicon.svg">
+  <link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    (function(){try{var r=JSON.parse(localStorage.getItem('stepCounter.v1')),t=(r&&r.settings&&r.settings.theme)||'system',res='light';if(t==='dark')res='dark';else if(t==='system'&&matchMedia('(prefers-color-scheme:dark)').matches)res='dark';document.documentElement.setAttribute('data-theme',res);}catch(e){}})();
+  </script>
+  <title>Settings - Step Counter</title>
+</head>
+<body>
+
+<div class="app">
+  <section class="section">
+    <h2>Step size</h2>
+    <div class="setting-row">
+      <div class="label-block">
+        <div class="label">Default step</div>
+        <div class="hint">How much the counter changes per tap. Range: 1-50.</div>
+      </div>
+      <div class="control">
+        <button class="step-btn" id="setStepMinus" aria-label="decrease default step">-</button>
+        <input type="number" id="setStepInput" min="1" max="50" value="1" inputmode="numeric">
+        <button class="step-btn" id="setStepPlus" aria-label="increase default step">+</button>
+      </div>
+    </div>
+    <div class="presets" id="setPresets">
+      <button class="preset-btn" data-step="1" aria-pressed="false">1</button>
+      <button class="preset-btn" data-step="5" aria-pressed="false">5</button>
+      <button class="preset-btn" data-step="10" aria-pressed="false">10</button>
+      <button class="preset-btn" data-step="25" aria-pressed="false">25</button>
+      <button class="preset-btn" data-step="50" aria-pressed="false">50</button>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Appearance</h2>
+    <div class="setting-row">
+      <div class="label-block">
+        <div class="label">Theme</div>
+        <div class="hint">Light, dark, or follow your device.</div>
+      </div>
+    </div>
+    <div class="theme-options" id="themeOptions" role="radiogroup" aria-label="Theme">
+      <button class="theme-chip" data-theme-pref="light" role="radio" aria-checked="false">Light</button>
+      <button class="theme-chip" data-theme-pref="dark"  role="radio" aria-checked="false">Dark</button>
+      <button class="theme-chip" data-theme-pref="system" role="radio" aria-checked="false">System</button>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Preferences</h2>
+    <div class="setting-row">
+      <div class="label-block">
+        <div class="label">Haptic feedback</div>
+        <div class="hint">Vibrate on tap on supported devices.</div>
+      </div>
+      <button class="switch on" id="switchHaptics" role="switch" aria-checked="true" type="button">
+        <span class="sr-only">Toggle haptic feedback</span>
+      </button>
+    </div>
+    <div class="setting-row">
+      <div class="label-block">
+        <div class="label">Confirm before reset</div>
+        <div class="hint">Ask before zeroing the counter.</div>
+      </div>
+      <button class="switch on" id="switchConfirm" role="switch" aria-checked="true" type="button">
+        <span class="sr-only">Toggle reset confirmation</span>
+      </button>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Data</h2>
+    <div class="setting-row">
+      <div class="label-block">
+        <div class="label">Export data</div>
+        <div class="hint">Download a JSON backup of your stats.</div>
+      </div>
+      <div class="control">
+        <button class="btn-secondary" id="exportBtn">Export</button>
+      </div>
+    </div>
+    <div class="setting-row">
+      <div class="label-block">
+        <div class="label">Import data</div>
+        <div class="hint">Restore from a previously exported JSON file.</div>
+      </div>
+      <div class="control">
+        <label class="btn-secondary" for="importFile">Choose file</label>
+        <input id="importFile" type="file" accept="application/json,.json" hidden>
+      </div>
+    </div>
+    <div class="setting-row">
+      <div class="label-block">
+        <div class="label">Reset everything</div>
+        <div class="hint">Clears the counter, history, and all settings.</div>
+      </div>
+      <div class="control">
+        <button class="btn-secondary danger" id="wipeBtn">Wipe data</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>About</h2>
+    <div class="row">
+      <span class="label">App</span>
+      <span class="value">Step Counter</span>
+    </div>
+    <div class="row">
+      <span class="label">Version</span>
+      <span class="value" id="aboutVersion">1.1.0</span>
+    </div>
+    <div class="row">
+      <span class="label">Storage</span>
+      <span class="value">localStorage (offline)</span>
+    </div>
+  </section>
+</div>
+
+<script src="../js/app.js"></script>
+<script>
+  (function initSettings() {
+    const SC = window.SC;
+    SC.mountShell({ pageTitle: 'Settings', activeTab: 'settings', basePath: '../' });
+    const s = SC.state;
+
+    const input = document.getElementById('setStepInput');
+    const minus = document.getElementById('setStepMinus');
+    const plus = document.getElementById('setStepPlus');
+    input.value = s.step;
+
+    function paintStep() {
+      input.value = s.step;
+      minus.disabled = s.step <= SC.constants.MIN_STEP;
+      plus.disabled = s.step >= SC.constants.MAX_STEP;
+      document.querySelectorAll('#setPresets .preset-btn').forEach((b) => {
+        const active = Number(b.dataset.step) === s.step;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+    }
+
+    paintStep();
+    minus.addEventListener('click', () => { SC.changeStep(-1); paintStep(); });
+    plus.addEventListener('click', () => { SC.changeStep(1); paintStep(); });
+    input.addEventListener('change', () => {
+      const v = Number(input.value);
+      if (Number.isFinite(v)) SC.setStep(v);
+      paintStep();
+    });
+    document.getElementById('setPresets').addEventListener('click', (e) => {
+      const btn = e.target.closest('.preset-btn');
+      if (!btn) return;
+      SC.setStep(Number(btn.dataset.step));
+      paintStep();
+      SC.vibrate(8);
+    });
+
+    const swH = document.getElementById('switchHaptics');
+    const swC = document.getElementById('switchConfirm');
+    function paintSwitches() {
+      swH.classList.toggle('on', !!s.settings.haptics);
+      swH.setAttribute('aria-checked', String(!!s.settings.haptics));
+      swC.classList.toggle('on', !!s.settings.confirmReset);
+      swC.setAttribute('aria-checked', String(!!s.settings.confirmReset));
+    }
+    paintSwitches();
+    function toggle(el, key) {
+      el.addEventListener('click', () => {
+        s.settings[key] = !s.settings[key];
+        paintSwitches();
+        SC.save();
+        SC.vibrate(8);
+      });
+    }
+    toggle(swH, 'haptics');
+    toggle(swC, 'confirmReset');
+
+    document.getElementById('exportBtn').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(SC.exportState(), null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `step-counter-${SC.todayKey()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      SC.showToast('Exported');
+    });
+
+    document.getElementById('importFile').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const normalized = SC.normalizeState(parsed);
+        if (!normalized) throw new Error('bad shape');
+        const ok = await SC.confirm({
+          title: 'Replace current data?',
+          message: 'Your current counter, history, and settings will be overwritten by the imported file.',
+          confirmText: 'Replace',
+          danger: true
+        });
+        if (!ok) return;
+        localStorage.setItem('stepCounter.v1', JSON.stringify(normalized));
+        SC.showToast('Imported - reloading');
+        setTimeout(() => location.reload(), 600);
+      } catch (err) {
+        SC.showToast('Import failed: invalid file');
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    document.getElementById('wipeBtn').addEventListener('click', async () => {
+      const ok = await SC.confirm({
+        title: 'Wipe ALL data?',
+        message: 'Counter, history, log, and settings will be permanently deleted. This cannot be undone.',
+        confirmText: 'Wipe',
+        danger: true
+      });
+      if (!ok) return;
+      SC.resetAll();
+      SC.showToast('Wiped - reloading');
+      setTimeout(() => location.reload(), 600);
+    });
+
+    function paintThemeChips() {
+      const pref = s.settings.theme || 'system';
+      document.querySelectorAll('#themeOptions .theme-chip').forEach((b) => {
+        const active = b.dataset.themePref === pref;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-checked', String(active));
+      });
+    }
+    paintThemeChips();
+    document.getElementById('themeOptions').addEventListener('click', (e) => {
+      const chip = e.target.closest('.theme-chip');
+      if (!chip) return;
+      const pref = chip.dataset.themePref;
+      if (pref === s.settings.theme) return;
+      SC.setTheme(pref);
+      paintThemeChips();
+      SC.vibrate(8);
+    });
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      SC.toggleTheme();
+      paintThemeChips();
+    });
+    document.addEventListener('sc:theme-changed', paintThemeChips);
+  })();
+</script>
+</body>
+</html>
