@@ -34,20 +34,19 @@
     </div>
 
     <div class="step-area">
-      <span class="step-label"><i aria-hidden="true">#</i> STEP SIZE</span>
+      <span class="step-label">STEP SIZE</span>
       <div class="step-buttons-group">
         <button class="step-btn" id="stepMinusBtn" aria-label="decrease step">-</button>
-        <span class="step-value" id="stepValueDisplay">1</span>
+        <input type="number" class="step-value" id="stepValueDisplay" value="100" min="1" inputmode="numeric">
         <button class="step-btn" id="stepPlusBtn" aria-label="increase step">+</button>
       </div>
     </div>
 
     <div class="presets" id="presetsRow">
-      <button class="preset-btn" data-step="1" aria-pressed="false">1</button>
-      <button class="preset-btn" data-step="5" aria-pressed="false">5</button>
-      <button class="preset-btn" data-step="10" aria-pressed="false">10</button>
-      <button class="preset-btn" data-step="25" aria-pressed="false">25</button>
-      <button class="preset-btn" data-step="50" aria-pressed="false">50</button>
+      <button class="preset-btn" data-step="100" aria-pressed="false">100</button>
+      <button class="preset-btn" data-step="250" aria-pressed="false">250</button>
+      <button class="preset-btn" data-step="500" aria-pressed="false">500</button>
+      <button class="preset-btn" data-step="1000" aria-pressed="false">1000</button>
     </div>
 
     <div class="action-grid">
@@ -60,7 +59,7 @@
     </div>
 
     <div class="info-tip">
-      Hold <kbd>+</kbd> / <kbd>-</kbd> to repeat - Keys: <kbd>Up</kbd> <kbd>Down</kbd> <kbd>U</kbd> <kbd>R</kbd>
+      Hold <kbd>+</kbd> / <kbd>-</kbd> to adjust step · Tap active preset to double · Type to set custom
     </div>
   </main>
 </div>
@@ -81,23 +80,45 @@
     const stepPlus = document.getElementById('stepPlusBtn');
     const stepMinus = document.getElementById('stepMinusBtn');
     const presets = document.getElementById('presetsRow');
+    const stepInput = document.getElementById('stepValueDisplay');
 
     inc.addEventListener('click', () => { if (!isHolding) SC.increment(); });
     dec.addEventListener('click', () => { if (!isHolding) SC.decrement(); });
     resetBtn.addEventListener('click', () => SC.reset());
     undoBtn.addEventListener('click', () => SC.undo());
-    stepPlus.addEventListener('click', () => SC.changeStep(1));
-    stepMinus.addEventListener('click', () => SC.changeStep(-1));
 
     SC.attachHold(inc, () => { isHolding = true; SC.increment(); });
     SC.attachHold(dec, () => { isHolding = true; SC.decrement(); });
     ['pointerup','pointercancel','pointerleave'].forEach(ev =>
       window.addEventListener(ev, () => { isHolding = false; }, true));
 
+    SC.attachHold(stepPlus, () => SC.changeStep(1));
+    SC.attachHold(stepMinus, () => SC.changeStep(-1));
+
+    stepInput.addEventListener('change', () => {
+      const v = Number(stepInput.value);
+      if (Number.isFinite(v) && v >= 1) {
+        SC.setStep(v);
+      } else {
+        stepInput.value = SC.state.step;
+      }
+    });
+    stepInput.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowUp') { e.preventDefault(); SC.changeStep(1); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); SC.changeStep(-1); }
+      if (e.key === 'Escape') { stepInput.value = SC.state.step; stepInput.blur(); }
+    });
+
     presets.addEventListener('click', (e) => {
       const btn = e.target.closest('.preset-btn');
       if (!btn) return;
-      if (SC.setStep(Number(btn.dataset.step))) SC.vibrate(8);
+      const val = Number(btn.dataset.step);
+      if (val === SC.state.step) {
+        SC.setStep(val * 2);
+      } else {
+        SC.setStep(val);
+      }
+      SC.vibrate(8);
     });
   })();
 </script>

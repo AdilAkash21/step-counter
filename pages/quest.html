@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=yes">
+  <meta name="theme-color" content="#1f3a6b" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0a1226" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="A fast offline counter with adjustable step size, history, and dark mode.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Step Counter">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="../assets/icons/favicon.svg">
+  <link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="../css/style.css">
+  <script>
+    (function(){try{var r=JSON.parse(localStorage.getItem('stepCounter.v1')),t=(r&&r.settings&&r.settings.theme)||'system',res='light';if(t==='dark')res='dark';else if(t==='system'&&matchMedia('(prefers-color-scheme:dark)').matches)res='dark';document.documentElement.setAttribute('data-theme',res);}catch(e){}})();
+  </script>
+  <title>Quest - Step Counter</title>
+</head>
+<body>
+
+<div class="app quest-page">
+  <div class="parallax-bg" aria-hidden="true">
+    <div class="parallax-layer layer-stars"></div>
+    <div class="parallax-layer layer-drift"></div>
+  </div>
+
+  <header class="quest-hero" data-scroll>
+    <div class="quest-hero-badge" id="questModeBadge">Normal</div>
+    <div class="quest-level-ring-wrap">
+      <svg class="quest-level-ring" viewBox="0 0 120 120" aria-hidden="true">
+        <circle class="ring-bg" cx="60" cy="60" r="54" fill="none" stroke-width="6"/>
+        <circle class="ring-fill" cx="60" cy="60" r="54" fill="none" stroke-width="6"
+          stroke-dasharray="339.292" stroke-dashoffset="339.292" stroke-linecap="round"/>
+      </svg>
+      <div class="quest-level-number" id="questLevelDisplay">1</div>
+    </div>
+    <div class="quest-hero-title" id="questTitleDisplay">Counter Apprentice</div>
+  </header>
+
+  <section class="quest-exp-card">
+    <div class="quest-exp-header">
+      <span class="quest-exp-label">EXP to next level</span>
+      <span class="quest-exp-stat" id="questExpGain">+0</span>
+    </div>
+    <div class="quest-exp-bar-track">
+      <div class="quest-exp-bar-fill" id="questExpBarFill" style="width:0%"></div>
+    </div>
+    <div class="quest-exp-footer">
+      <span id="questExpCurrent">0</span>
+      <span>/</span>
+      <span id="questExpNeeded">100</span>
+    </div>
+  </section>
+
+  <section class="section quest-section">
+    <h2>Select Mode</h2>
+    <div class="difficulty-grid" id="difficultyGrid">
+      <button class="difficulty-card" data-mode="easy" aria-pressed="false">
+        <span class="diff-label">Easy</span>
+        <span class="diff-level" id="diffLevelEasy">L1</span>
+        <span class="diff-base">100 EXP</span>
+        <span class="diff-reset" data-reset-mode="easy">Reset</span>
+      </button>
+      <button class="difficulty-card" data-mode="normal" aria-pressed="false">
+        <span class="diff-label">Normal</span>
+        <span class="diff-level" id="diffLevelNormal">L1</span>
+        <span class="diff-base">250 EXP</span>
+        <span class="diff-reset" data-reset-mode="normal">Reset</span>
+      </button>
+      <button class="difficulty-card" data-mode="hard" aria-pressed="false">
+        <span class="diff-label">Hard</span>
+        <span class="diff-level" id="diffLevelHard">L1</span>
+        <span class="diff-base">500 EXP</span>
+        <span class="diff-reset" data-reset-mode="hard">Reset</span>
+      </button>
+      <button class="difficulty-card" data-mode="hell" aria-pressed="false">
+        <span class="diff-label">Hell</span>
+        <span class="diff-level" id="diffLevelHell">L1</span>
+        <span class="diff-base">1,000 EXP</span>
+        <span class="diff-reset" data-reset-mode="hell">Reset</span>
+      </button>
+    </div>
+  </section>
+
+  <section class="section quest-section">
+    <h2>Rewards</h2>
+    <div class="rewards-grid" id="rewardsGrid">
+      <div class="reward empty">No rewards yet</div>
+    </div>
+  </section>
+
+  <div class="quest-tip">
+    Log steps on <a href="../index.html">Home</a> to earn EXP and level up
+  </div>
+</div>
+
+<script src="../js/app.js"></script>
+<script>
+  (function initQuest() {
+    const SC = window.SC;
+    SC.mountShell({ pageTitle: 'Quest', activeTab: 'quest', basePath: '../' });
+    const s = SC.state;
+
+    function getMode() { return SC.quest.getMode(); }
+
+    function paint() {
+      const mode = getMode();
+      const p = s.quest.progress[mode];
+      const level = p ? p.level : 1;
+      const intoLevel = p ? (p.intoLevel || 0) : 0;
+      const needed = SC.quest.expToReach(level, mode);
+      const pct = needed > 0 ? Math.min(100, (intoLevel / needed) * 100) : 0;
+      const title = SC.quest.getTitleForLevel(level);
+      const label = SC.quest.constants.LABELS[mode] || 'Normal';
+
+      document.getElementById('questLevelDisplay').textContent = level;
+      document.getElementById('questTitleDisplay').textContent = title;
+      document.getElementById('questModeBadge').textContent = label;
+
+      const bar = document.getElementById('questExpBarFill');
+      bar.style.width = pct + '%';
+
+      document.getElementById('questExpCurrent').textContent = SC.formatBigNumber(intoLevel);
+      document.getElementById('questExpNeeded').textContent = SC.formatBigNumber(needed);
+
+      document.getElementById('questExpGain').textContent = s.quest.modalOpen
+        ? 'level up!' : '+0';
+
+      const ring = document.querySelector('.quest-level-ring .ring-fill');
+      if (ring) {
+        const circ = 339.292;
+        ring.style.strokeDashoffset = circ - (pct / 100) * circ;
+      }
+
+      const grid = document.getElementById('difficultyGrid');
+      grid.querySelectorAll('.difficulty-card').forEach(function (card) {
+        const dm = card.dataset.mode;
+        const active = dm === mode;
+        card.classList.toggle('active', active);
+        card.setAttribute('aria-pressed', String(active));
+        const dp = s.quest.progress[dm];
+        const dl = dp ? dp.level : 1;
+        card.querySelector('.diff-level').textContent = 'L' + dl;
+      });
+
+      paintRewards(mode);
+    }
+
+    function paintRewards(mode) {
+      const grid = document.getElementById('rewardsGrid');
+      const list = s.quest.rewards[mode] || [];
+      if (list.length === 0) {
+        grid.innerHTML = '<div class="reward empty">No rewards yet</div>';
+        return;
+      }
+      grid.innerHTML = list.map(function (id) {
+        const parts = id.split('-L');
+        const lvl = parts[1] || '0';
+        const title = SC.quest.getTitleForLevel(Number(lvl));
+        return '<div class="reward unlocked"><span class="reward-level">L' + lvl + '</span><span class="reward-title">' + title + '</span></div>';
+      }).join('');
+    }
+
+    function checkAndRefresh() {
+      paint();
+    }
+
+    document.getElementById('difficultyGrid').addEventListener('click', function (e) {
+      const resetBtn = e.target.closest('.diff-reset');
+      if (resetBtn) {
+        const mode = resetBtn.dataset.resetMode;
+        const label = SC.quest.constants.LABELS[mode] || mode;
+        SC.confirm({
+          title: 'Reset ' + label + '?',
+          message: 'This will reset level and rewards for ' + label + ' mode. This cannot be undone.',
+          confirmText: 'Reset',
+          danger: true
+        }).then(function (ok) {
+          if (!ok) return;
+          SC.quest.resetMode(mode);
+          paint();
+          SC.vibrate(12);
+        });
+        return;
+      }
+      const card = e.target.closest('.difficulty-card');
+      if (!card) return;
+      const mode = card.dataset.mode;
+      SC.quest.setMode(mode);
+      paint();
+      SC.vibrate(8);
+    });
+
+    document.addEventListener('sc:quest-exp-gained', function () {
+      checkAndRefresh();
+    });
+
+    document.addEventListener('sc:quest-level-changed', function () {
+      checkAndRefresh();
+    });
+
+    document.addEventListener('sc:quest-modal-closed', function () {
+      checkAndRefresh();
+    });
+
+    document.addEventListener('sc:quest-reset', function () {
+      checkAndRefresh();
+    });
+
+    checkAndRefresh();
+  })();
+</script>
+</body>
+</html>

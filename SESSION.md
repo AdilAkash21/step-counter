@@ -183,7 +183,72 @@ Remote:
 
 ---
 
-## 5. Decisions / preferences captured
+---
+
+## 6. Session 2 — Counter/Quest decoupling, Home redesign, preset improvements
+
+### Goals
+- Decouple Home counter from Quest EXP (fully independent systems)
+- Remove MAX_STEP limit for step size
+- Remove duplicate Step size and Quest sections from Settings page
+- Add keyboard input for step size on Home page
+- Change presets from 1/5/10/25/50 to 100/250/500/1000
+- Hold-to-repeat on step +/- buttons
+- Tap active preset to double step size (buttons stay static)
+- Per-mode reset buttons on Quest page
+- Redesign Home page layout and style
+
+### Files changed
+
+**`js/app.js`**
+- Removed `MAX_STEP` constant, all clamp/references, `plus.disabled`, and `SC.constants.MAX_STEP`
+- Removed `grantQuestExp(state.step)` from `increment()` and `decrement()` — counter no longer grants quest EXP
+- Removed `revertQuestExp(entry...)` from `undo()`; removed unused `revertQuestExp()` function
+- Simplified `pushHistory()` — only stores `{ prev }`, no `questExp` / `questMode`
+- Simplified `cleanHistoryEntry()` — drops quest fields
+- Removed `modalOpen` gating from `increment()`, `decrement()`, `reset()`, `undo()`
+- Added `logQuestSteps(steps)` — public on `SC.quest`, grants EXP (for future earning mechanism)
+- Added `resetQuestMode(mode)` — resets a mode's level to 1 and clears rewards
+- `updateStepUI()` now sets `.value` instead of `.textContent` (input element)
+
+**`pages/settings.html`**
+- Deleted entire Step size section (HTML + JS block)
+- Deleted entire Quest difficulty section (HTML + JS block)
+- Settings now only: Appearance, Preferences, Data, About
+
+**`pages/quest.html`**
+- Added per-mode "Reset" span inside each difficulty card (confirmation prompt via SC.confirm)
+- Removed "Recent EXP" gains list
+- Simplified JS: removed `gainLog`, `onExpGained` tracking; added reset + difficulty switching handlers
+- Tip updated: "Log steps on Home to earn EXP and level up"
+
+**`index.html`**
+- Step display: `<span>` → `<input type="number">` for direct keyboard entry
+- Presets: 1/5/10/25/50 → 100/250/500/1000
+- Hold-to-repeat on step +/- via `attachHold`
+- Preset doubling: tapping active preset doubles step size (buttons stay at original values 100/250/500/1000)
+- Step input: Enter/blur commits, ArrowUp/ArrowDown nudges, Escape reverts
+- Removed `<i>#</i>` from step label
+
+**`css/style.css`**
+- **Home redesign**: gradient top border on card, bigger title (2.2rem), counter with glow flash effects, compact step area (14px padding, 40×40px buttons), presets with `flex: 1` and active ring, action buttons with 12px radius and glow shadows, minimal info tip
+- **Quest styles**: added `.diff-reset` (per-mode reset link, red on hover), removed `.quest-gains-list` and `.quest-step-log` styles
+- **CSS vars**: added `--primary-alpha`, `--success-alpha`, `--danger-alpha` to both light/dark themes
+
+**`README.md`** — updated with clear mobile install instructions
+**Version** bumped to 1.3.0 (settings.html, sw.js)
+
+### Key decisions
+- Counter and quest are fully decoupled — no EXP from increment/decrement/undo/reset
+- Preset buttons are static (100/250/500/1000); tapping active one doubles step size only
+- Each quest mode has its own reset button with confirmation
+- History stores `{ prev }` only — no quest data contamination
+- `logQuestSteps()` exists on `SC.quest` but no UI calls it (available for future earning mechanism)
+- No manual step logging UI on quest page (user wanted auto earning)
+
+---
+
+## 7. Decisions / preferences captured
 
 - **PWA only** (no Capacitor/TWA wrapper) - simplest path
 - **Sensible defaults** for app name, package id, color

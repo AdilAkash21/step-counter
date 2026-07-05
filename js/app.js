@@ -7,13 +7,46 @@
 
   const STORAGE_KEY = 'stepCounter.v1';
   const MIN_STEP = 1;
-  const MAX_STEP = 50;
   const MAX_COUNTER = 1e9;
   const MIN_COUNTER = -1e9;
   const MAX_HISTORY = 50;
   const REPEAT_INTERVAL_MS = 90;
   const REPEAT_START_MS = 120;
   const MAX_LOG_ENTRIES = 100;
+
+  const DIFFICULTY_MODES = ['easy', 'normal', 'hard', 'hell'];
+  const DIFFICULTY_BASE = { easy: 100, normal: 250, hard: 500, hell: 1000 };
+  const DIFFICULTY_LABELS = { easy: 'Easy', normal: 'Normal', hard: 'Hard', hell: 'Hell' };
+  const MAX_QUEST_LEVEL = 100;
+
+  const LEVEL_REWARDS = {
+    1:  { title: 'Counter Apprentice' },
+    5:  { title: 'Step Knight',        badge: true },
+    10: { title: 'Counter Squire',     badge: true },
+    15: { title: 'Pace Runner' },
+    25: { title: 'Step Champion',      badge: true },
+    40: { title: 'Counter Lord' },
+    60: { title: 'Tempo Sovereign' },
+    80: { title: 'Void Walker' },
+    100:{ title: 'Legend',             badge: true }
+  };
+
+  const defaultQuestState = () => ({
+    mode: 'normal',
+    progress: {
+      easy:   { level: 1, intoLevel: 0 },
+      normal: { level: 1, intoLevel: 0 },
+      hard:   { level: 1, intoLevel: 0 },
+      hell:   { level: 1, intoLevel: 0 }
+    },
+    rewards: {
+      easy:   [],
+      normal: [],
+      hard:   [],
+      hell:   []
+    },
+    modalOpen: false
+  });
 
   const defaultState = () => ({
     counter: 0,
@@ -28,7 +61,8 @@
       haptics: true,
       confirmReset: true,
       theme: 'system'
-    }
+    },
+    quest: defaultQuestState()
   });
 
   let state = defaultState();
@@ -39,6 +73,16 @@
 
   function cleanNumber(value, fallback) {
     return Number.isFinite(value) ? value : fallback;
+  }
+
+  function cleanHistoryEntry(entry) {
+    if (Number.isFinite(entry)) return { prev: entry };
+    if (entry && typeof entry === 'object') {
+      const prev = Number(entry.prev);
+      if (!Number.isFinite(prev)) return null;
+      return { prev };
+    }
+    return null;
   }
 
   function cleanLogEntry(entry) {
@@ -62,11 +106,12 @@
 
     const merged = defaultState();
     merged.counter = cleanNumber(data.counter, merged.counter);
-    merged.step = clamp(cleanNumber(data.step, merged.step), MIN_STEP, MAX_STEP);
+    merged.step = Math.max(MIN_STEP, cleanNumber(data.step, merged.step));
 
     if (Array.isArray(data.history)) {
       merged.history = data.history
-        .filter(Number.isFinite)
+        .map(cleanHistoryEntry)
+        .filter(Boolean)
         .slice(-MAX_HISTORY);
     }
 
@@ -98,6 +143,30 @@
         : merged.settings.theme;
     }
 
+    if (data.quest && typeof data.quest === 'object' && !Array.isArray(data.quest)) {
+      const q = data.quest;
+      if (DIFFICULTY_MODES.includes(q.mode)) merged.quest.mode = q.mode;
+      if (q.progress && typeof q.progress === 'object') {
+        for (const m of DIFFICULTY_MODES) {
+          const p = q.progress[m];
+          if (p && typeof p === 'object') {
+            const lvl = Math.floor(Number(p.level));
+            if (Number.isFinite(lvl) && lvl >= 1) {
+              merged.quest.progress[m].level = clamp(lvl, 1, MAX_QUEST_LEVEL);
+            }
+          }
+        }
+      }
+      if (q.rewards && typeof q.rewards === 'object') {
+        for (const m of DIFFICULTY_MODES) {
+          const r = q.rewards[m];
+          if (Array.isArray(r)) {
+            merged.quest.rewards[m] = r.filter((x) => typeof x === 'string');
+          }
+        }
+      }
+    }
+
     return merged;
   }
 
@@ -126,12 +195,23 @@
   }
 
   function exportState() {
+    const persistedProgress = {};
+    const persistedRewards = {};
+    for (const m of DIFFICULTY_MODES) {
+      persistedProgress[m] = { level: state.quest.progress[m].level };
+      persistedRewards[m] = [...state.quest.rewards[m]];
+    }
     return {
       ...state,
       settings: { ...state.settings },
       history: [...state.history],
       log: state.log.map((entry) => ({ ...entry })),
-      dailyCounts: { ...state.dailyCounts }
+      dailyCounts: { ...state.dailyCounts },
+      quest: {
+        mode: state.quest.mode,
+        progress: persistedProgress,
+        rewards: persistedRewards
+      }
     };
   }
 
@@ -270,7 +350,7 @@
   }
 
   function pushHistory(prevCounter) {
-    state.history.push(prevCounter);
+    state.history.push({ prev: prevCounter });
     if (state.history.length > MAX_HISTORY) state.history.shift();
   }
 
@@ -280,6 +360,172 @@
     const key = todayKey();
     state.dailyCounts[key] = (state.dailyCounts[key] || 0) + delta;
     state.lastDate = key;
+  }
+
+  function expToReach(level, mode) {
+    const safeMode = DIFFICULTY_MODES.includes(mode) ? mode : 'normal';
+    const safeLevel = clamp(Math.floor(Number(level) || 1), 1, MAX_QUEST_LEVEL);
+    if (safeLevel <= 1) return DIFFICULTY_BASE[safeMode];
+    return DIFFICULTY_BASE[safeMode] * Math.pow(2, safeLevel - 1);
+  }
+
+  function getQuestMode() {
+    return DIFFICULTY_MODES.includes(state.quest.mode) ? state.quest.mode : 'normal';
+  }
+
+  function setQuestMode(mode) {
+    if (!DIFFICULTY_MODES.includes(mode)) return false;
+    if (state.quest.mode === mode) return false;
+    state.quest.mode = mode;
+    save();
+    document.dispatchEvent(new CustomEvent('sc:quest-mode-changed', { detail: { mode } }));
+    return true;
+  }
+
+  function getTitleForLevel(level) {
+    if (LEVEL_REWARDS[level]) return LEVEL_REWARDS[level].title;
+    return `Counter L${level}`;
+  }
+
+  function unlockReward(mode, level) {
+    const id = `${mode}-L${level}`;
+    if (state.quest.rewards[mode].includes(id)) return null;
+    state.quest.rewards[mode].push(id);
+    return { id, mode, level, title: getTitleForLevel(level) };
+  }
+
+  function commitQuestLevel(mode) {
+    const p = state.quest.progress[mode];
+    if (!p) return null;
+    if (p.level >= MAX_QUEST_LEVEL) return null;
+    const needed = expToReach(p.level, mode);
+    const overflow = Math.max(0, (p.intoLevel || 0) - needed);
+    p.level += 1;
+    p.intoLevel = overflow;
+    const reward = LEVEL_REWARDS[p.level] ? unlockReward(mode, p.level) : null;
+    save();
+    document.dispatchEvent(new CustomEvent('sc:quest-level-changed', {
+      detail: { mode, level: p.level, reward }
+    }));
+    return { mode, level: p.level, reward };
+  }
+
+  function dismissLevelUpModal() {
+    state.quest.modalOpen = false;
+    document.dispatchEvent(new CustomEvent('sc:quest-modal-closed'));
+  }
+
+  const DEFAULT_MODAL_HTML =
+    '<h2 class="sc-modal-title" id="scModalTitle"></h2>' +
+    '<p class="sc-modal-msg" id="scModalMsg"></p>' +
+    '<div class="sc-modal-actions">' +
+    '<button class="btn-secondary" data-sc-modal-cancel type="button">Cancel</button>' +
+    '<button class="btn-secondary" data-sc-modal-confirm type="button">OK</button></div>';
+
+  function ensureModal() {
+    let overlay = document.getElementById('scModal');
+    if (overlay) {
+      const card = overlay.querySelector('.sc-modal-card');
+      if (!card || !card.querySelector('#scModalTitle')) {
+        if (card) card.innerHTML = DEFAULT_MODAL_HTML;
+      }
+      return overlay;
+    }
+    overlay = document.createElement('div');
+    overlay.id = 'scModal';
+    overlay.className = 'sc-modal';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.hidden = true;
+    overlay.innerHTML = '<div class="sc-modal-card">' + DEFAULT_MODAL_HTML + '</div>';
+    document.body.appendChild(overlay);
+    return overlay;
+  }
+
+  function celebrateLevelUp(mode, newLevel) {
+    state.quest.modalOpen = true;
+    const reward = LEVEL_REWARDS[newLevel];
+    const titleText = 'Level ' + newLevel + ' complete!';
+    const bodyText = reward
+      ? 'You unlocked a new title: "' + reward.title + '".'
+      : 'Great work. Keep going.';
+    const nextLevel = Math.min(newLevel + 1, MAX_QUEST_LEVEL);
+    const nextReq = nextLevel > MAX_QUEST_LEVEL ? null : expToReach(nextLevel, mode);
+    const nextLine = nextReq
+      ? 'Next: Level ' + nextLevel + ' \u2014 ' + formatBigNumber(nextReq) + ' EXP'
+      : 'You have reached the maximum level.';
+
+    const card = document.createElement('div');
+    card.className = 'sc-celebrate';
+    card.innerHTML =
+      '<div class="sc-celebrate-burst" aria-hidden="true"></div>' +
+      '<h2 class="sc-modal-title">' + titleText + '</h2>' +
+      '<p class="sc-modal-msg">' + bodyText + '</p>' +
+      '<p class="sc-modal-next">' + nextLine + '</p>' +
+      '<div class="sc-modal-actions">' +
+      '<button class="btn-secondary" data-sc-celebrate-rest type="button">Rest for Today</button>' +
+      '<button class="btn-secondary primary-action" data-sc-celebrate-continue type="button">Continue</button></div>';
+    const overlay = ensureModal();
+    const body = overlay.querySelector('.sc-modal-card');
+    body.innerHTML = '';
+    body.appendChild(card);
+    body.classList.add('celebrate');
+    overlay.classList.add('celebrate');
+    overlay.hidden = false;
+    const cont = body.querySelector('[data-sc-celebrate-continue]');
+    const rest = body.querySelector('[data-sc-celebrate-rest]');
+    cont.classList.add('primary');
+    setTimeout(() => cont.focus(), 0);
+    vibrate(40);
+    const cleanup = (action) => {
+      const committed = commitQuestLevel(mode);
+      dismissLevelUpModal();
+      body.innerHTML = DEFAULT_MODAL_HTML;
+      body.classList.remove('celebrate');
+      overlay.classList.remove('celebrate');
+      overlay.hidden = true;
+      cont.removeEventListener('click', onCont);
+      rest.removeEventListener('click', onRest);
+      document.removeEventListener('keydown', onKey, true);
+      document.dispatchEvent(new CustomEvent('sc:quest-committed', {
+        detail: { mode, action, level: committed ? committed.level : newLevel + 1 }
+      }));
+    };
+    const onCont = () => cleanup('continue');
+    const onRest = () => cleanup('rest');
+    const onKey = (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); onCont(); }
+    };
+    cont.addEventListener('click', onCont);
+    rest.addEventListener('click', onRest);
+    document.addEventListener('keydown', onKey, true);
+  }
+
+  function grantQuestExp(amount) {
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    if (state.quest.modalOpen) return;
+    const mode = getQuestMode();
+    const p = state.quest.progress[mode];
+    if (!p || p.level >= MAX_QUEST_LEVEL) return;
+    const safeAmount = Math.min(amount, 1e15);
+    p.intoLevel = (p.intoLevel || 0) + safeAmount;
+    document.dispatchEvent(new CustomEvent('sc:quest-exp-gained', {
+      detail: { mode, gain: safeAmount, intoLevel: p.intoLevel, level: p.level, needed: expToReach(p.level, mode) }
+    }));
+    const needed = expToReach(p.level, mode);
+    if (p.intoLevel >= needed) {
+      celebrateLevelUp(mode, p.level);
+    }
+  }
+
+  function formatBigNumber(n) {
+    if (!Number.isFinite(n)) return '0';
+    if (n < 1000) return String(Math.round(n));
+    if (n < 1e6) return `${(n / 1e3).toFixed(n < 1e4 ? 1 : 0)}K`;
+    if (n < 1e9) return `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}M`;
+    if (n < 1e12) return `${(n / 1e9).toFixed(n < 1e10 ? 1 : 0)}B`;
+    if (n < 1e15) return `${(n / 1e12).toFixed(n < 1e13 ? 1 : 0)}T`;
+    return n.toExponential(2);
   }
 
   function increment() {
@@ -342,7 +588,8 @@
       showToast('Nothing to undo');
       return false;
     }
-    const prev = state.history.pop();
+    const entry = state.history.pop();
+    const prev = entry.prev;
     const delta = prev - state.counter;
     state.counter = prev;
     updateCounterUI(delta > 0 ? 'pos' : (delta < 0 ? 'neg' : null));
@@ -351,9 +598,26 @@
     return true;
   }
 
+  function logQuestSteps(steps) {
+    const n = Math.max(1, Math.floor(Number(steps) || 0));
+    if (n <= 0) return false;
+    grantQuestExp(n);
+    save();
+    return true;
+  }
+
+  function resetQuestMode(mode) {
+    if (!DIFFICULTY_MODES.includes(mode)) return false;
+    state.quest.progress[mode] = { level: 1, intoLevel: 0 };
+    state.quest.rewards[mode] = [];
+    save();
+    document.dispatchEvent(new CustomEvent('sc:quest-reset', { detail: { mode } }));
+    return true;
+  }
+
   function setStep(newStep) {
-    const clamped = clamp(newStep, MIN_STEP, MAX_STEP);
-    if (clamped === state.step) {
+    const clamped = Math.max(MIN_STEP, Number(newStep));
+    if (!Number.isFinite(clamped) || clamped === state.step) {
       updateStepUI();
       return false;
     }
@@ -396,7 +660,7 @@
 
   function updateStepUI() {
     const sv = document.getElementById('stepValueDisplay');
-    if (sv) sv.textContent = state.step;
+    if (sv) sv.value = state.step;
 
     const dl = document.getElementById('decrementStepLabel');
     if (dl) dl.textContent = state.step;
@@ -406,9 +670,6 @@
 
     const minus = document.getElementById('stepMinusBtn');
     if (minus) minus.disabled = state.step <= MIN_STEP;
-
-    const plus = document.getElementById('stepPlusBtn');
-    if (plus) plus.disabled = state.step >= MAX_STEP;
 
     document.querySelectorAll('.preset-btn').forEach((b) => {
       const active = Number(b.dataset.step) === state.step;
@@ -459,6 +720,7 @@
     clamp,
     todayKey,
     formatTime,
+    formatBigNumber,
     updateCounterUI,
     updateStepUI,
     applyTheme,
@@ -477,7 +739,22 @@
     },
     attachHold,
     mountShell,
-    constants: { MIN_STEP, MAX_STEP, MAX_COUNTER, MIN_COUNTER, MAX_HISTORY, MAX_LOG_ENTRIES }
+    quest: {
+      expToReach,
+      getTitleForLevel,
+      getMode: getQuestMode,
+      setMode: setQuestMode,
+      logSteps: logQuestSteps,
+      resetMode: resetQuestMode,
+      constants: {
+        MODES: DIFFICULTY_MODES,
+        BASE: DIFFICULTY_BASE,
+        LABELS: DIFFICULTY_LABELS,
+        MAX_LEVEL: MAX_QUEST_LEVEL,
+        REWARDS: LEVEL_REWARDS
+      }
+    },
+    constants: { MIN_STEP, MAX_COUNTER, MIN_COUNTER, MAX_HISTORY, MAX_LOG_ENTRIES }
   };
 
   function mountShell({ pageTitle, activeTab, basePath = '' } = {}) {
@@ -505,6 +782,7 @@
       </header>
       <nav class="tabbar" aria-label="Primary">
         <a href="${basePath}index.html"${activeTab === 'home' ? ' class="active" aria-current="page"' : ''}>Home</a>
+        <a href="${basePath}pages/quest.html"${activeTab === 'quest' ? ' class="active" aria-current="page"' : ''}>Quest</a>
         <a href="${basePath}pages/profile.html"${activeTab === 'profile' ? ' class="active" aria-current="page"' : ''}>Profile</a>
         <a href="${basePath}pages/settings.html"${activeTab === 'settings' ? ' class="active" aria-current="page"' : ''}>Settings</a>
       </nav>`;
