@@ -4,7 +4,7 @@
    - network-first for navigations, fall back to cached index
    - cache-first for static assets (css/js/icons/manifest)
 */
-const CACHE = 'step-counter-v1.3.0';
+const CACHE = 'step-counter-v1.4.0';
 const PRECACHE = [
   './',
   './index.html',

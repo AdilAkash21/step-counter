@@ -1,7 +1,7 @@
 {
   "name": "Step Counter",
   "short_name": "Step Counter",
-  "description": "A fast offline counter with adjustable step size, history, and dark mode.",
+  "description": "A pedometer PWA with step goals, quest leveling, and rewards. Walk to count down your goal and earn EXP.",
   "id": "/",
   "start_url": "./index.html",
   "scope": "./",

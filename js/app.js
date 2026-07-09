@@ -13,6 +13,38 @@
   const REPEAT_INTERVAL_MS = 90;
   const REPEAT_START_MS = 120;
   const MAX_LOG_ENTRIES = 100;
+  const MAX_GOAL_LOG = 50;
+  const MAX_QUEST_LOG = 50;
+  const DEFAULT_STEP_SENSITIVITY = 5;
+  const SENSITIVITY_MAP = { 1: 18, 2: 16.5, 3: 15, 4: 13.5, 5: 12, 6: 11, 7: 10, 8: 9, 9: 8, 10: 7 };
+  const STEP_DETECT_MIN_INTERVAL = 250;
+  const STEP_DETECT_ALPHA = 0.25;
+  const STEP_DETECT_BATCH_SAVE = 10;
+
+  const TIER_COLORS = {
+    bronze: '#cd7f32',
+    silver: '#c0c0c0',
+    gold: '#ffd700',
+    platinum: '#00ced1',
+    diamond: '#b366ff'
+  };
+
+  const TIER_LABELS = {
+    bronze: 'Bronze',
+    silver: 'Silver',
+    gold: 'Gold',
+    platinum: 'Platinum',
+    diamond: 'Diamond'
+  };
+
+  const LEVEL_TIER = {};
+  for (let i = 1; i <= 100; i++) {
+    if (i <= 4) LEVEL_TIER[i] = 'bronze';
+    else if (i <= 14) LEVEL_TIER[i] = 'silver';
+    else if (i <= 39) LEVEL_TIER[i] = 'gold';
+    else if (i <= 79) LEVEL_TIER[i] = 'platinum';
+    else LEVEL_TIER[i] = 'diamond';
+  }
 
   const DIFFICULTY_MODES = ['easy', 'normal', 'hard', 'hell'];
   const DIFFICULTY_BASE = { easy: 100, normal: 250, hard: 500, hell: 1000 };
@@ -45,6 +77,7 @@
       hard:   [],
       hell:   []
     },
+    log: [],
     modalOpen: false
   });
 
@@ -53,6 +86,7 @@
     step: 1,
     history: [],
     log: [],
+    goalLog: [],
     totalIncrements: 0,
     totalDecrements: 0,
     lastDate: null,
@@ -60,7 +94,8 @@
     settings: {
       haptics: true,
       confirmReset: true,
-      theme: 'system'
+      theme: 'system',
+      stepSensitivity: DEFAULT_STEP_SENSITIVITY
     },
     quest: defaultQuestState()
   });
@@ -122,6 +157,12 @@
         .slice(-MAX_LOG_ENTRIES);
     }
 
+    if (Array.isArray(data.goalLog)) {
+      merged.goalLog = data.goalLog
+        .filter((e) => e && typeof e.t === 'number' && Number.isFinite(e.goal))
+        .slice(-MAX_GOAL_LOG);
+    }
+
     merged.counter = clamp(merged.counter, MIN_COUNTER, MAX_COUNTER);
 
     merged.totalIncrements = Math.max(0, cleanNumber(data.totalIncrements, merged.totalIncrements));
@@ -141,6 +182,9 @@
       merged.settings.theme = ['light', 'dark', 'system'].includes(data.settings.theme)
         ? data.settings.theme
         : merged.settings.theme;
+      merged.settings.stepSensitivity = (Number.isFinite(data.settings.stepSensitivity) && data.settings.stepSensitivity >= 1 && data.settings.stepSensitivity <= 10)
+        ? data.settings.stepSensitivity
+        : DEFAULT_STEP_SENSITIVITY;
     }
 
     if (data.quest && typeof data.quest === 'object' && !Array.isArray(data.quest)) {
@@ -164,6 +208,11 @@
             merged.quest.rewards[m] = r.filter((x) => typeof x === 'string');
           }
         }
+      }
+      if (Array.isArray(q.log)) {
+        merged.quest.log = q.log
+          .filter((e) => e && typeof e.t === 'number' && typeof e.mode === 'string')
+          .slice(-MAX_QUEST_LOG);
       }
     }
 
@@ -206,11 +255,13 @@
       settings: { ...state.settings },
       history: [...state.history],
       log: state.log.map((entry) => ({ ...entry })),
+      goalLog: [...state.goalLog],
       dailyCounts: { ...state.dailyCounts },
       quest: {
         mode: state.quest.mode,
         progress: persistedProgress,
-        rewards: persistedRewards
+        rewards: persistedRewards,
+        log: [...state.quest.log]
       }
     };
   }
@@ -445,26 +496,27 @@
   function celebrateLevelUp(mode, newLevel) {
     state.quest.modalOpen = true;
     const reward = LEVEL_REWARDS[newLevel];
-    const titleText = 'Level ' + newLevel + ' complete!';
-    const bodyText = reward
-      ? 'You unlocked a new title: "' + reward.title + '".'
+    const tier = getTierForLevel(newLevel);
+    const titleText = 'Congraulation! You have level up to ' + newLevel + '!';
+    let bodyText = reward
+      ? 'You unlocked a new title: "' + reward.title + '" (' + tier.label + ' tier).'
       : 'Great work. Keep going.';
     const nextLevel = Math.min(newLevel + 1, MAX_QUEST_LEVEL);
     const nextReq = nextLevel > MAX_QUEST_LEVEL ? null : expToReach(nextLevel, mode);
     const nextLine = nextReq
-      ? 'Next: Level ' + nextLevel + ' \u2014 ' + formatBigNumber(nextReq) + ' EXP'
+      ? 'Next: Level ' + nextLevel + ' - ' + formatBigNumber(nextReq) + ' EXP'
       : 'You have reached the maximum level.';
 
     const card = document.createElement('div');
-    card.className = 'sc-celebrate';
+    card.className = 'levelup-popup';
     card.innerHTML =
       '<div class="sc-celebrate-burst" aria-hidden="true"></div>' +
-      '<h2 class="sc-modal-title">' + titleText + '</h2>' +
-      '<p class="sc-modal-msg">' + bodyText + '</p>' +
-      '<p class="sc-modal-next">' + nextLine + '</p>' +
-      '<div class="sc-modal-actions">' +
-      '<button class="btn-secondary" data-sc-celebrate-rest type="button">Rest for Today</button>' +
-      '<button class="btn-secondary primary-action" data-sc-celebrate-continue type="button">Continue</button></div>';
+      '<h2 class="levelup-title">' + titleText + '</h2>' +
+      '<p class="levelup-sub">' + bodyText + '</p>' +
+      '<p class="levelup-sub" style="font-family:monospace;font-size:0.75rem">' + nextLine + '</p>' +
+      '<div class="levelup-buttons">' +
+      '<button class="btn-rest" data-sc-celebrate-rest type="button">REST</button>' +
+      '<button class="btn-continue" data-sc-celebrate-continue type="button">CONTINUE</button></div>';
     const overlay = ensureModal();
     const body = overlay.querySelector('.sc-modal-card');
     body.innerHTML = '';
@@ -474,7 +526,6 @@
     overlay.hidden = false;
     const cont = body.querySelector('[data-sc-celebrate-continue]');
     const rest = body.querySelector('[data-sc-celebrate-rest]');
-    cont.classList.add('primary');
     setTimeout(() => cont.focus(), 0);
     vibrate(40);
     const cleanup = (action) => {
@@ -701,9 +752,91 @@
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
+  /* ------------------------------------------------------------
+     Step detection engine (pedometer via DeviceMotionEvent)
+     ------------------------------------------------------------ */
+  const _stepDetect = {
+    active: false,
+    callback: null,
+    threshold: SENSITIVITY_MAP[DEFAULT_STEP_SENSITIVITY] || 12,
+    avgAccel: 9.8,
+    lastDynamic: 0,
+    lastStepTime: 0,
+    batchCount: 0
+  };
+
+  function _onDevicemotion(e) {
+    const acc = e.accelerationIncludingGravity;
+    if (!acc || acc.x == null || acc.y == null || acc.z == null) return;
+
+    const magnitude = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
+
+    _stepDetect.avgAccel = STEP_DETECT_ALPHA * magnitude + (1 - STEP_DETECT_ALPHA) * _stepDetect.avgAccel;
+
+    const dynamic = magnitude - _stepDetect.avgAccel;
+    const now = Date.now();
+    const timeSinceLast = now - _stepDetect.lastStepTime;
+
+    if (dynamic > _stepDetect.threshold && _stepDetect.lastDynamic <= _stepDetect.threshold && timeSinceLast > STEP_DETECT_MIN_INTERVAL) {
+      _stepDetect.lastStepTime = now;
+      _stepDetect.batchCount++;
+
+      if (_stepDetect.callback) {
+        _stepDetect.callback();
+      }
+
+      if (_stepDetect.batchCount >= STEP_DETECT_BATCH_SAVE) {
+        save();
+        _stepDetect.batchCount = 0;
+      }
+    }
+
+    _stepDetect.lastDynamic = dynamic;
+  }
+
+  function startStepDetection(callback) {
+    if (_stepDetect.active) return;
+    _stepDetect.callback = callback;
+    _stepDetect.batchCount = 0;
+    _stepDetect.avgAccel = 9.8;
+    _stepDetect.lastDynamic = 0;
+    _stepDetect.lastStepTime = 0;
+    _stepDetect.threshold = SENSITIVITY_MAP[state.settings.stepSensitivity] || 12;
+    window.addEventListener('devicemotion', _onDevicemotion);
+    _stepDetect.active = true;
+  }
+
+  function stopStepDetection() {
+    if (!_stepDetect.active) return;
+    window.removeEventListener('devicemotion', _onDevicemotion);
+    _stepDetect.active = false;
+    _stepDetect.callback = null;
+    if (_stepDetect.batchCount > 0) {
+      save();
+      _stepDetect.batchCount = 0;
+    }
+  }
+
+  async function requestMotionPermission() {
+    if (typeof DeviceMotionEvent.requestPermission === 'function') {
+      try {
+        const result = await DeviceMotionEvent.requestPermission();
+        return result === 'granted';
+      } catch (e) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   function rollDayIfNeeded() {
     const key = todayKey();
     if (state.lastDate && state.lastDate !== key) state.lastDate = key;
+  }
+
+  function getTierForLevel(level) {
+    const t = LEVEL_TIER[level] || 'bronze';
+    return { id: t, label: TIER_LABELS[t], color: TIER_COLORS[t] };
   }
 
   const SC = {
@@ -739,6 +872,22 @@
     },
     attachHold,
     mountShell,
+    startStepDetection,
+    stopStepDetection,
+    isStepDetectionSupported() { return 'DeviceMotionEvent' in window; },
+    requestMotionPermission,
+    setStepSensitivity(level) {
+      const s = clamp(level, 1, 10);
+      state.settings.stepSensitivity = s;
+      _stepDetect.threshold = SENSITIVITY_MAP[s] || 12;
+      save();
+    },
+    logGoalCompletion(goalV, stepsAchieved) {
+      state.goalLog.push({ t: Date.now(), goal: goalV, stepsAchieved });
+      if (state.goalLog.length > MAX_GOAL_LOG) state.goalLog.shift();
+      save();
+    },
+    getTierForLevel,
     quest: {
       expToReach,
       getTitleForLevel,
@@ -746,12 +895,19 @@
       setMode: setQuestMode,
       logSteps: logQuestSteps,
       resetMode: resetQuestMode,
+      logSession(modeV, expGained, level) {
+        state.quest.log.push({ t: Date.now(), mode: modeV, expGained, level });
+        if (state.quest.log.length > MAX_QUEST_LOG) state.quest.log.shift();
+        save();
+      },
       constants: {
         MODES: DIFFICULTY_MODES,
         BASE: DIFFICULTY_BASE,
         LABELS: DIFFICULTY_LABELS,
         MAX_LEVEL: MAX_QUEST_LEVEL,
-        REWARDS: LEVEL_REWARDS
+        REWARDS: LEVEL_REWARDS,
+        TIER_COLORS,
+        TIER_LABELS
       }
     },
     constants: { MIN_STEP, MAX_COUNTER, MIN_COUNTER, MAX_HISTORY, MAX_LOG_ENTRIES }
@@ -885,9 +1041,21 @@
     }
   });
 
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && _stepDetect.active && _stepDetect.batchCount > 0) {
+      save();
+      _stepDetect.batchCount = 0;
+    }
+  });
+
+  window.addEventListener('beforeunload', () => {
+    if (_stepDetect.active && _stepDetect.batchCount > 0) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(exportState()));
+    }
+  });
+
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.protocol === 'file:')) {
     window.addEventListener('load', () => {
-      // SW is always at the app root. Pages in /pages/ need to climb one level.
       const inSubdir = /\/pages\//.test(location.pathname);
       const swPath = inSubdir ? '../sw.js' : 'sw.js';
       navigator.serviceWorker.register(swPath).catch(() => {});

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=yes">
   <meta name="theme-color" content="#1f3a6b" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0a1226" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="A fast offline counter with adjustable step size, history, and dark mode.">
+  <meta name="description" content="A pedometer app with adjustable step goals, quest mode, and offline support.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Step Counter">
@@ -16,29 +16,47 @@
   <script>
     (function(){try{var r=JSON.parse(localStorage.getItem('stepCounter.v1')),t=(r&&r.settings&&r.settings.theme)||'system',res='light';if(t==='dark')res='dark';else if(t==='system'&&matchMedia('(prefers-color-scheme:dark)').matches)res='dark';document.documentElement.setAttribute('data-theme',res);}catch(e){}})();
   </script>
-  <title>Step Counter - Mobile Widget</title>
+  <title>Step Counter - Home</title>
 </head>
 <body>
 
 <div class="app">
   <main class="card">
-    <h1>STEP COUNTER</h1>
-    <p class="subtitle">adjustable increment - tap to count</p>
 
-    <div class="display-wrap">
-      <div class="counter-meta">
-        <span class="badge" id="totalChangesBadge">0 changes</span>
-        <span class="badge" id="lastChangeBadge">no changes yet</span>
+    <!-- SVG ring counter -->
+    <div class="ring-container" id="ringContainer">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <defs>
+          <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#81C784" />
+            <stop offset="100%" stop-color="#2E7D32" />
+          </linearGradient>
+        </defs>
+        <circle class="ring-bg" cx="60" cy="60" r="50" />
+        <circle class="ring-fill green" id="ringFill"
+          cx="60" cy="60" r="50"
+          stroke-dasharray="314.159" stroke-dashoffset="314.159" />
+      </svg>
+      <div class="ring-center">
+        <span class="ring-value" id="counterValueDisplay">0</span>
+        <span class="ring-label">remaining</span>
+        <span class="ring-pct" id="ringPct">0%</span>
       </div>
-      <div class="counter-number" id="counterValueDisplay">0</div>
     </div>
 
+    <!-- Status indicator -->
+    <div style="text-align:center;margin-bottom:16px">
+      <span class="detect-status" id="detectStatus">
+        <span class="dot"></span>
+        Manual mode
+      </span>
+    </div>
+
+    <!-- Step area: goal input + presets -->
     <div class="step-area">
-      <span class="step-label">STEP SIZE</span>
+      <span class="step-label">STEP GOAL</span>
       <div class="step-buttons-group">
-        <button class="step-btn" id="stepMinusBtn" aria-label="decrease step">-</button>
         <input type="number" class="step-value" id="stepValueDisplay" value="100" min="1" inputmode="numeric">
-        <button class="step-btn" id="stepPlusBtn" aria-label="increase step">+</button>
       </div>
     </div>
 
@@ -49,13 +67,27 @@
       <button class="preset-btn" data-step="1000" aria-pressed="false">1000</button>
     </div>
 
+    <!-- Manual +/- buttons -->
     <div class="action-grid">
-      <button class="action-btn" id="decrementBtn" aria-label="decrease by step">- <span id="decrementStepLabel">1</span></button>
-      <button class="action-btn primary" id="incrementBtn" aria-label="increase by step">+ <span id="incrementStepLabel">1</span></button>
+      <button class="action-btn" id="decrementBtn" aria-label="decrease remaining by 1">- 1</button>
+      <button class="action-btn primary" id="incrementBtn" aria-label="increase remaining by 1">+ 1</button>
     </div>
+
+    <!-- UNDO + RESET + START -->
     <div class="action-grid action-grid-tight">
       <button class="action-btn" id="undoBtn" aria-label="undo last action">UNDO</button>
+    </div>
+    <div class="action-grid action-grid-tight">
       <button class="action-btn reset-btn" id="resetBtn">RESET</button>
+      <button class="action-btn start-btn" id="startBtn">START</button>
+    </div>
+
+    <!-- Goal log -->
+    <div class="goal-log-section">
+      <h2>COMPLETED GOALS</h2>
+      <ul class="goal-log-list" id="goalLogList">
+        <li class="goal-log-empty">No goals completed yet</li>
+      </ul>
     </div>
 
   </main>
@@ -66,57 +98,215 @@
   (function initHome() {
     const SC = window.SC;
     SC.mountShell({ pageTitle: 'Home', activeTab: 'home', basePath: '' });
-    SC.updateCounterUI();
-    SC.updateStepUI();
 
+    let isDetecting = false;
     let isHolding = false;
-    const inc = document.getElementById('incrementBtn');
-    const dec = document.getElementById('decrementBtn');
+
+    const counterEl = document.getElementById('counterValueDisplay');
+    const ringFill = document.getElementById('ringFill');
+    const ringPct = document.getElementById('ringPct');
+    const ringContainer = document.getElementById('ringContainer');
+    const detectStatus = document.getElementById('detectStatus');
+    const stepInput = document.getElementById('stepValueDisplay');
+    const presets = document.getElementById('presetsRow');
+    const incBtn = document.getElementById('incrementBtn');
+    const decBtn = document.getElementById('decrementBtn');
     const resetBtn = document.getElementById('resetBtn');
     const undoBtn = document.getElementById('undoBtn');
-    const stepPlus = document.getElementById('stepPlusBtn');
-    const stepMinus = document.getElementById('stepMinusBtn');
-    const presets = document.getElementById('presetsRow');
-    const stepInput = document.getElementById('stepValueDisplay');
+    const startBtn = document.getElementById('startBtn');
+    const goalLogList = document.getElementById('goalLogList');
 
-    inc.addEventListener('click', () => { if (!isHolding) SC.increment(); });
-    dec.addEventListener('click', () => { if (!isHolding) SC.decrement(); });
-    resetBtn.addEventListener('click', () => SC.reset());
-    undoBtn.addEventListener('click', () => SC.undo());
+    /* ---- helpers ---- */
+    function formatGoalDate(ts) {
+      const d = new Date(ts);
+      const ymd = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+      const time = d.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+      return { ymd, time };
+    }
 
-    SC.attachHold(inc, () => { isHolding = true; SC.increment(); });
-    SC.attachHold(dec, () => { isHolding = true; SC.decrement(); });
-    ['pointerup','pointercancel','pointerleave'].forEach(ev =>
-      window.addEventListener(ev, () => { isHolding = false; }, true));
+    function updateRing(remaining, goal) {
+      counterEl.textContent = remaining;
+      const pct = goal > 0 ? Math.min(100, ((goal - remaining) / goal) * 100) : 0;
+      const circ = 314.159;
+      ringFill.style.strokeDashoffset = circ - (pct / 100) * circ;
+      ringPct.textContent = Math.round(pct) + '%';
+    }
 
-    SC.attachHold(stepPlus, () => SC.changeStep(1));
-    SC.attachHold(stepMinus, () => SC.changeStep(-1));
+    function updateGoalUI() {
+      const s = SC.state;
+      const goal = s.step;
+      stepInput.value = goal;
+      updateRing(s.counter, goal);
+      document.querySelectorAll('.preset-btn').forEach(function(b) {
+        const active = Number(b.dataset.step) === goal;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+    }
 
-    stepInput.addEventListener('change', () => {
-      const v = Number(stepInput.value);
+    function setDetectStatus(active) {
+      isDetecting = active;
+      detectStatus.className = 'detect-status' + (active ? ' active' : '');
+      detectStatus.innerHTML = active
+        ? '<span class="dot"></span> Listening...'
+        : '<span class="dot"></span> Manual mode';
+      ringContainer.classList.toggle('listening', active);
+      startBtn.textContent = active ? 'STOP' : 'START';
+      startBtn.classList.toggle('stop-btn', active);
+      incBtn.disabled = active;
+      decBtn.disabled = active;
+    }
+
+    function renderGoalLog() {
+      const logs = SC.state.goalLog;
+      if (!logs || logs.length === 0) {
+        goalLogList.innerHTML = '<li class="goal-log-empty">No goals completed yet</li>';
+        return;
+      }
+      var html = '';
+      var lastDate = '';
+      var reversed = logs.slice().reverse();
+      for (var i = 0; i < reversed.length; i++) {
+        var entry = reversed[i];
+        var fmt = formatGoalDate(entry.t);
+        if (fmt.ymd !== lastDate) {
+          lastDate = fmt.ymd;
+          html += '<li class="goal-log-date-header">' + fmt.ymd + '</li>';
+        }
+        html += '<li><span class="goal-log-date">' + fmt.time + '</span><span class="goal-log-amt">' + entry.goal.toLocaleString() + ' steps</span></li>';
+      }
+      goalLogList.innerHTML = html;
+    }
+
+    /* ---- step detection callback ---- */
+    function onStepDetected() {
+      if (SC.state.counter <= 0) return;
+      SC.state.counter = Math.max(0, SC.state.counter - 1);
+      var goal = SC.state.step;
+      updateRing(SC.state.counter, goal);
+      SC.vibrate(5);
+      if (SC.state.counter <= 0) {
+        SC.logGoalCompletion(goal, goal);
+        SC.stopStepDetection();
+        setDetectStatus(false);
+        SC.showToast('Goal reached!');
+        renderGoalLog();
+      }
+    }
+
+    /* ---- start / stop ---- */
+    async function toggleDetection() {
+      if (isDetecting) {
+        SC.stopStepDetection();
+        setDetectStatus(false);
+        return;
+      }
+      if (!SC.isStepDetectionSupported()) {
+        SC.showToast('Step detection not supported on this device');
+        return;
+      }
+      var goal = Number(stepInput.value);
+      if (!Number.isFinite(goal) || goal < 1) {
+        SC.showToast('Set a valid goal first');
+        return;
+      }
+      SC.state.step = goal;
+      SC.state.counter = goal;
+      updateRing(goal, goal);
+      var permitted = await SC.requestMotionPermission();
+      if (!permitted) {
+        SC.showToast('Motion permission denied');
+        return;
+      }
+      SC.startStepDetection(onStepDetected);
+      setDetectStatus(true);
+      SC.vibrate(20);
+    }
+
+    /* ---- set goal ---- */
+    function setGoal(val) {
+      if (isDetecting) {
+        SC.stopStepDetection();
+        setDetectStatus(false);
+      }
+      SC.state.step = val;
+      SC.state.counter = val;
+      updateGoalUI();
+      SC.save();
+      SC.vibrate(8);
+    }
+
+    /* ---- adjust remaining ---- */
+    function adjustRemaining(delta) {
+      if (isDetecting) return;
+      var newVal = SC.state.counter + delta;
+      if (newVal < 0) newVal = 0;
+      if (newVal > 1e9) { SC.showToast('Limit reached'); return; }
+      SC.state.counter = newVal;
+      updateRing(newVal, SC.state.step);
+      SC.save();
+      SC.vibrate(8);
+    }
+
+    /* ---- event listeners ---- */
+    startBtn.addEventListener('click', toggleDetection);
+
+    resetBtn.addEventListener('click', function() {
+      if (isDetecting) {
+        SC.stopStepDetection();
+        setDetectStatus(false);
+      }
+      SC.state.counter = SC.state.step;
+      updateGoalUI();
+      SC.save();
+      SC.vibrate(8);
+    });
+
+    undoBtn.addEventListener('click', function() {
+      if (isDetecting) return;
+      SC.undo();
+      updateGoalUI();
+    });
+
+    incBtn.addEventListener('click', function() { if (!isHolding) adjustRemaining(1); });
+    decBtn.addEventListener('click', function() { if (!isHolding) adjustRemaining(-1); });
+
+    SC.attachHold(incBtn, function() { isHolding = true; adjustRemaining(1); });
+    SC.attachHold(decBtn, function() { isHolding = true; adjustRemaining(-1); });
+    ['pointerup','pointercancel','pointerleave'].forEach(function(ev) {
+      window.addEventListener(ev, function() { isHolding = false; }, true);
+    });
+
+    stepInput.addEventListener('change', function() {
+      var v = Number(stepInput.value);
       if (Number.isFinite(v) && v >= 1) {
-        SC.setStep(v);
+        setGoal(v);
       } else {
         stepInput.value = SC.state.step;
       }
     });
-    stepInput.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowUp') { e.preventDefault(); SC.changeStep(1); }
-      if (e.key === 'ArrowDown') { e.preventDefault(); SC.changeStep(-1); }
+    stepInput.addEventListener('keydown', function(e) {
       if (e.key === 'Escape') { stepInput.value = SC.state.step; stepInput.blur(); }
     });
 
-    presets.addEventListener('click', (e) => {
-      const btn = e.target.closest('.preset-btn');
+    presets.addEventListener('click', function(e) {
+      var btn = e.target.closest('.preset-btn');
       if (!btn) return;
-      const val = Number(btn.dataset.step);
-      if (val === SC.state.step) {
-        SC.setStep(val * 2);
-      } else {
-        SC.setStep(val);
-      }
-      SC.vibrate(8);
+      setGoal(Number(btn.dataset.step));
     });
+
+    document.addEventListener('sc:state-changed', function() {
+      updateGoalUI();
+      renderGoalLog();
+    });
+
+    /* ---- init ---- */
+    if (SC.state.counter === 0 || SC.state.counter > SC.state.step) {
+      SC.state.counter = SC.state.step;
+    }
+    updateGoalUI();
+    renderGoalLog();
+    undoBtn.disabled = SC.state.history.length === 0;
   })();
 </script>
 </body>

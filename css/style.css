@@ -43,6 +43,9 @@
   --header-logo-text: #ffffff;
   --quest-accent: #b58cff;
   --primary-alpha: rgba(31, 58, 107, 0.2);
+  --green: #4CAF50;
+  --green-dark: #388E3C;
+  --green-light: #E8F5E9;
   color-scheme: light;
 }
 
@@ -1145,4 +1148,469 @@ input[type="number"]:focus { outline: 2px solid var(--primary); outline-offset: 
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
+}
+
+/* ============================================================
+   Start button (green, same shape as reset-btn)
+   ============================================================ */
+.action-btn.start-btn {
+  background: var(--green, #4CAF50);
+  color: #fff;
+  border-color: var(--green-dark, #388E3C);
+  font-size: 0.95rem;
+  box-shadow: 0 4px 14px rgba(76, 175, 80, 0.3);
+}
+.action-btn.start-btn:active {
+  background: var(--green-dark, #388E3C);
+  transform: scale(0.96);
+}
+.action-btn.start-btn.stop-btn {
+  background: var(--danger);
+  border-color: var(--danger-border);
+  box-shadow: 0 4px 14px var(--danger-alpha);
+}
+.action-btn.start-btn.stop-btn:active {
+  background: var(--danger-border);
+}
+
+/* ============================================================
+   SVG ring for Home counter / Quest level
+   ============================================================ */
+.ring-container {
+  position: relative;
+  width: 180px;
+  height: 180px;
+  margin: 0 auto;
+}
+.ring-container svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.ring-container .ring-bg {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 10;
+}
+.ring-container .ring-fill {
+  fill: none;
+  stroke: url(#ringGrad);
+  stroke-width: 10;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.8s cubic-bezier(0.34, 1.1, 0.64, 1);
+}
+.ring-container .ring-fill.green { stroke: #4CAF50; }
+.ring-container .ring-fill.purple { stroke: var(--quest-accent); }
+.ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+.ring-center .ring-value {
+  font-size: 2.6rem;
+  font-weight: 800;
+  font-family: 'Inter', 'SF Mono', monospace;
+  color: var(--text);
+  line-height: 1.1;
+  letter-spacing: 1px;
+}
+.ring-center .ring-label {
+  font-size: 0.7rem;
+  color: var(--muted-2);
+  margin-top: 2px;
+  font-weight: 500;
+}
+.ring-center .ring-pct {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--green, #4CAF50);
+  margin-top: 4px;
+  background: var(--green-light, #E8F5E9);
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+[data-theme="dark"] .ring-center .ring-pct {
+  background: rgba(76, 175, 80, 0.2);
+}
+
+/* ============================================================
+   Pulse animation when step detection is active
+   ============================================================ */
+@keyframes listening-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(76, 175, 80, 0.4); }
+  50% { box-shadow: 0 0 0 12px rgba(76, 175, 80, 0); }
+}
+.ring-container.listening .ring-center .ring-value {
+  animation: listening-pulse 2s ease-in-out infinite;
+  border-radius: 8px;
+}
+
+/* ============================================================
+   Goal log (Home page)
+   ============================================================ */
+.goal-log-section {
+  margin-top: 20px;
+}
+.goal-log-section h2 {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--primary);
+  margin: 0 0 8px;
+}
+.goal-log-list {
+  max-height: 240px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface);
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+.goal-log-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.82rem;
+  color: var(--text);
+}
+.goal-log-list li:last-child { border-bottom: none; }
+.goal-log-list .goal-log-date {
+  color: var(--muted-2);
+  font-size: 0.75rem;
+  min-width: 70px;
+}
+.goal-log-list .goal-log-amt {
+  font-weight: 700;
+  font-family: monospace;
+  color: var(--green, #4CAF50);
+}
+.goal-log-date-header {
+  background: var(--surface-2) !important;
+  font-weight: 700;
+  color: var(--muted) !important;
+  font-size: 0.75rem !important;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.goal-log-empty {
+  text-align: center;
+  color: var(--muted-2);
+  padding: 20px !important;
+  font-size: 0.8rem;
+}
+
+/* ============================================================
+   Mode pills (Quest)
+   ============================================================ */
+.mode-pills {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding: 4px 0;
+}
+.mode-pills::-webkit-scrollbar { display: none; }
+.mode-pill {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 10px 14px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+  font-family: inherit;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.mode-pill:active { transform: scale(0.96); }
+.mode-pill.active {
+  background: var(--quest-accent);
+  border-color: var(--quest-accent);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(181, 140, 255, 0.35);
+}
+.mode-pill .pill-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.mode-pill .pill-level {
+  font-size: 0.65rem;
+  font-weight: 600;
+  opacity: 0.85;
+  font-family: monospace;
+}
+.mode-pill.active .pill-level { opacity: 0.9; }
+
+/* ============================================================
+   Rewards gallery (Quest)
+   ============================================================ */
+.rewards-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+  gap: 8px;
+  margin: 8px 0 0;
+}
+.reward-card {
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 6px;
+  text-align: center;
+  transition: all 0.2s ease;
+  position: relative;
+  overflow: hidden;
+}
+.reward-card.unlocked {
+  background: var(--surface);
+}
+.reward-card .reward-level-badge {
+  font-size: 0.9rem;
+  font-weight: 800;
+  font-family: monospace;
+  display: block;
+}
+.reward-card .reward-title-text {
+  font-size: 0.6rem;
+  color: var(--muted-2);
+  display: block;
+  margin-top: 2px;
+  line-height: 1.2;
+  word-break: break-word;
+}
+.reward-card .reward-status {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+.reward-card .reward-status.unlocked { color: var(--green, #4CAF50); }
+.reward-card .reward-status.locked { color: var(--muted-2); }
+.reward-card.locked { opacity: 0.6; }
+.reward-card.locked .reward-title-text { color: var(--muted-2); }
+.reward-card.current-glow {
+  animation: reward-current-glow 2s ease-in-out infinite;
+}
+@keyframes reward-current-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(181, 140, 255, 0.3); }
+  50% { box-shadow: 0 0 0 6px rgba(181, 140, 255, 0.1); }
+}
+.reward-card .reward-next-label {
+  font-size: 0.55rem;
+  color: var(--quest-accent);
+  font-weight: 700;
+  display: block;
+  margin-top: 2px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+/* Tier border colors */
+.reward-card.tier-bronze.unlocked { border-color: #cd7f32; }
+.reward-card.tier-silver.unlocked { border-color: #a8a8a8; }
+.reward-card.tier-gold.unlocked { border-color: #ffd700; }
+.reward-card.tier-platinum.unlocked { border-color: #00ced1; }
+.reward-card.tier-diamond.unlocked { border-color: #b366ff; }
+.reward-card.tier-bronze .reward-level-badge { color: #cd7f32; }
+.reward-card.tier-silver .reward-level-badge { color: #a8a8a8; }
+.reward-card.tier-gold .reward-level-badge { color: #daa520; }
+.reward-card.tier-platinum .reward-level-badge { color: #00aeba; }
+.reward-card.tier-diamond .reward-level-badge { color: #b366ff; }
+.reward-card.tier-bronze.current-glow { animation-name: glow-bronze; }
+.reward-card.tier-silver.current-glow { animation-name: glow-silver; }
+.reward-card.tier-gold.current-glow { animation-name: glow-gold; }
+.reward-card.tier-platinum.current-glow { animation-name: glow-platinum; }
+.reward-card.tier-diamond.current-glow { animation-name: glow-diamond; }
+@keyframes glow-bronze { 0%, 100% { box-shadow: 0 0 0 0 rgba(205, 127, 50, 0.3); } 50% { box-shadow: 0 0 0 6px rgba(205, 127, 50, 0.15); } }
+@keyframes glow-silver { 0%, 100% { box-shadow: 0 0 0 0 rgba(168, 168, 168, 0.3); } 50% { box-shadow: 0 0 0 6px rgba(168, 168, 168, 0.15); } }
+@keyframes glow-gold { 0%, 100% { box-shadow: 0 0 0 0 rgba(218, 165, 32, 0.3); } 50% { box-shadow: 0 0 0 6px rgba(218, 165, 32, 0.15); } }
+@keyframes glow-platinum { 0%, 100% { box-shadow: 0 0 0 0 rgba(0, 174, 186, 0.3); } 50% { box-shadow: 0 0 0 6px rgba(0, 174, 186, 0.15); } }
+@keyframes glow-diamond { 0%, 100% { box-shadow: 0 0 0 0 rgba(179, 102, 255, 0.3); } 50% { box-shadow: 0 0 0 6px rgba(179, 102, 255, 0.15); } }
+
+/* ============================================================
+   Quest session log
+   ============================================================ */
+.quest-log-list {
+  max-height: 200px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface);
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+.quest-log-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.78rem;
+  color: var(--text);
+}
+.quest-log-list li:last-child { border-bottom: none; }
+.quest-log-list .quest-log-date {
+  color: var(--muted-2);
+  font-size: 0.7rem;
+}
+.quest-log-list .quest-log-exp {
+  color: var(--quest-accent);
+  font-weight: 700;
+  font-family: monospace;
+}
+.quest-log-empty {
+  text-align: center;
+  color: var(--muted-2);
+  padding: 16px !important;
+  font-size: 0.78rem;
+}
+
+/* ============================================================
+   Level-up popup (REST / CONTINUE buttons)
+   ============================================================ */
+.levelup-popup {
+  text-align: center;
+  position: relative;
+}
+.levelup-popup .levelup-title {
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--quest-accent);
+  margin: 0 0 6px;
+  line-height: 1.3;
+}
+.levelup-popup .levelup-sub {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin: 0 0 16px;
+}
+.levelup-popup .levelup-buttons {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+.btn-rest {
+  flex: 1;
+  background: var(--danger-bg);
+  color: var(--danger);
+  border: 1px solid var(--danger-border);
+  border-radius: 12px;
+  padding: 14px 0;
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  font-family: inherit;
+}
+.btn-rest:active {
+  transform: scale(0.96);
+  background: var(--danger-border);
+}
+.btn-continue {
+  flex: 1;
+  background: var(--green, #4CAF50);
+  color: #fff;
+  border: 1px solid var(--green-dark, #388E3C);
+  border-radius: 12px;
+  padding: 14px 0;
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  box-shadow: 0 4px 14px rgba(76, 175, 80, 0.3);
+  font-family: inherit;
+}
+.btn-continue:active {
+  transform: scale(0.96);
+  background: var(--green-dark, #388E3C);
+}
+
+/* ============================================================
+   Detection status indicator
+   ============================================================ */
+.detect-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted-2);
+}
+.detect-status.active {
+  background: rgba(76, 175, 80, 0.12);
+  color: var(--green, #4CAF50);
+}
+.detect-status .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.detect-status.active .dot {
+  animation: dot-pulse 1.5s ease-in-out infinite;
+}
+@keyframes dot-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+/* ============================================================
+   Sensitivity chips (Settings)
+   ============================================================ */
+.sensitivity-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.sensitivity-chip {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: monospace;
+}
+.sensitivity-chip:active { transform: scale(0.92); }
+.sensitivity-chip.active {
+  background: var(--green, #4CAF50);
+  border-color: var(--green-dark, #388E3C);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(76, 175, 80, 0.3);
+}
+
+/* ============================================================
+   Updated card radius for main card
+   ============================================================ */
+.card {
+  border-radius: 20px;
+}
+.section {
+  border-radius: 12px;
 }
